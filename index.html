@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Image to SVG Studio — advanced image vectorizer</title>
+  <meta name="description" content="Convert PNG, JPG, WebP and GIF images into clean SVG vectors in your browser. Edit, recolor, merge and remove colors in the generated SVG. Nothing is uploaded.">
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+  <script>
+    (function () {
+      var t = localStorage.getItem('i2s-theme');
+      if (!t) t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.dataset.theme = t;
+    })();
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="Image to SVG Studio">
+      <img src="favicon.svg" alt="" width="28" height="28">
+      <span>Image <span class="arrow">→</span> SVG <b>Studio</b></span>
+    </a>
+    <div class="top-actions">
+      <label class="btn" for="file-input" title="Open an image (or drop / paste one)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+        <span>Open image</span>
+      </label>
+      <input type="file" id="file-input" accept="image/*" hidden>
+      <button id="btn-sample" class="btn ghost" type="button" title="Load a sample image">Sample</button>
+      <span class="divider"></span>
+      <button id="btn-copy" class="btn ghost" type="button" disabled title="Copy SVG code to the clipboard">Copy code</button>
+      <button id="btn-png" class="btn ghost" type="button" disabled title="Download a PNG render of the vector">PNG</button>
+      <button id="btn-download" class="btn primary" type="button" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m0 0 4-4m-4 4-4-4M4 20h16"/></svg>
+        <span>Download SVG</span>
+      </button>
+      <button id="btn-theme" class="icon-btn" type="button" title="Toggle dark mode" aria-label="Toggle dark mode">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- ============================== SETTINGS ============================== -->
+    <aside class="panel settings" aria-label="Conversion settings">
+      <div class="panel-scroll">
+        <section class="group">
+          <h2>Presets</h2>
+          <div class="chips" id="presets">
+            <button type="button" data-preset="illustration">Illustration</button>
+            <button type="button" data-preset="logo">Logo / Icon</button>
+            <button type="button" data-preset="photo">Photo</button>
+            <button type="button" data-preset="poster">Poster</button>
+            <button type="button" data-preset="lineart">Line art (B&amp;W)</button>
+            <button type="button" data-preset="geometric">Geometric</button>
+            <button type="button" data-preset="pixel">Pixel art</button>
+          </div>
+        </section>
+
+        <details class="group" open>
+          <summary>Colors</summary>
+          <div class="field">
+            <div class="field-head"><label for="opt-colors">Number of colors</label><output data-for="colors"></output></div>
+            <input type="range" id="opt-colors" data-opt="colors" min="2" max="64" step="1">
+            <p class="hint">Fewer colors = simpler, smaller SVG.</p>
+          </div>
+          <div class="field">
+            <div class="field-head"><label for="opt-blur">Denoise (blur)</label><output data-for="blur"></output></div>
+            <input type="range" id="opt-blur" data-opt="blur" min="0" max="6" step="1">
+            <p class="hint">Smooths photos and JPEG noise before color reduction.</p>
+          </div>
+          <div class="field">
+            <div class="field-head"><label for="opt-alphaThreshold">Transparency cutoff</label><output data-for="alphaThreshold"></output></div>
+            <input type="range" id="opt-alphaThreshold" data-opt="alphaThreshold" min="1" max="255" step="1">
+            <p class="hint">Pixels more transparent than this stay transparent.</p>
+          </div>
+          <label class="check"><input type="checkbox" data-opt="antialias"> Clean anti-aliased edges (removes color halos)</label>
+        </details>
+
+        <details class="group" open>
+          <summary>Detail</summary>
+          <div class="field">
+            <div class="field-head"><label for="opt-minArea">Remove speckles smaller than</label><output data-for="minArea"></output></div>
+            <input type="range" id="opt-minArea" data-opt="minArea" min="0" max="200" step="1">
+          </div>
+          <div class="field">
+            <div class="field-head"><label for="opt-maxSize">Processing resolution</label><output data-for="maxSize"></output></div>
+            <input type="range" id="opt-maxSize" data-opt="maxSize" min="200" max="2400" step="50">
+            <p class="hint">Longest side used for tracing. Higher = more detail, slower.</p>
+          </div>
+          <label class="check"><input type="checkbox" data-opt="upscale"> Upscale small images (experimental)</label>
+        </details>
+
+        <details class="group" open>
+          <summary>Paths</summary>
+          <div class="field">
+            <span class="label">Path style</span>
+            <div class="seg" role="radiogroup" aria-label="Path style">
+              <label><input type="radio" name="mode" value="curves" data-opt="mode"><span>Curves</span></label>
+              <label><input type="radio" name="mode" value="lines" data-opt="mode"><span>Polygons</span></label>
+              <label><input type="radio" name="mode" value="pixel" data-opt="mode"><span>Pixels</span></label>
+            </div>
+          </div>
+          <div class="field" data-show-if="mode!=pixel">
+            <div class="field-head"><label for="opt-tolerance">Path precision</label><output data-for="tolerance"></output></div>
+            <input type="range" id="opt-tolerance" data-opt="tolerance" min="0.2" max="6" step="0.1">
+            <p class="hint">Max deviation in pixels. Higher = fewer nodes.</p>
+          </div>
+          <div class="field" data-show-if="mode!=pixel">
+            <div class="field-head"><label for="opt-cornerAngle">Corner threshold</label><output data-for="cornerAngle"></output></div>
+            <input type="range" id="opt-cornerAngle" data-opt="cornerAngle" min="20" max="180" step="5">
+            <p class="hint">Turns sharper than this stay sharp corners. 180° = round everything.</p>
+          </div>
+          <div class="field" data-show-if="mode!=pixel">
+            <div class="field-head"><label for="opt-smoothing">Smoothing</label><output data-for="smoothing"></output></div>
+            <input type="range" id="opt-smoothing" data-opt="smoothing" min="0" max="6" step="1">
+          </div>
+        </details>
+
+        <details class="group" open>
+          <summary>Layers &amp; output</summary>
+          <div class="field">
+            <span class="label">Layering</span>
+            <div class="seg" role="radiogroup" aria-label="Layering">
+              <label><input type="radio" name="stacking" value="stacked" data-opt="stacking"><span>Stacked</span></label>
+              <label><input type="radio" name="stacking" value="cutout" data-opt="stacking"><span>Cut-out</span></label>
+            </div>
+            <p class="hint">Stacked shapes overlap (no hairline gaps). Cut-out shapes never overlap.</p>
+          </div>
+          <div class="field">
+            <div class="field-head"><label for="opt-strokeWidth">Gap filler stroke</label><output data-for="strokeWidth"></output></div>
+            <input type="range" id="opt-strokeWidth" data-opt="strokeWidth" min="0" max="3" step="0.25">
+          </div>
+          <div class="field">
+            <div class="field-head"><label for="opt-precision">Coordinate decimals</label><output data-for="precision"></output></div>
+            <input type="range" id="opt-precision" data-opt="precision" min="0" max="3" step="1">
+          </div>
+        </details>
+
+        <div class="run-row">
+          <label class="check"><input type="checkbox" id="auto-update" checked> Live update</label>
+          <button type="button" id="btn-run" class="btn primary small">Vectorize</button>
+        </div>
+        <button type="button" id="btn-reset-settings" class="link-btn">Reset all settings</button>
+      </div>
+    </aside>
+
+    <!-- ============================== STAGE ============================== -->
+    <section class="stage" aria-label="Preview">
+      <div class="stage-toolbar">
+        <div class="seg compact" id="view-mode" role="tablist" aria-label="View">
+          <button type="button" data-view="vector" class="on">Vector</button>
+          <button type="button" data-view="split">Compare</button>
+          <button type="button" data-view="original">Original</button>
+        </div>
+        <button type="button" id="btn-outline" class="chip-toggle" aria-pressed="false" title="Show path outlines">Outlines</button>
+        <div class="seg compact" id="bg-mode" aria-label="Background">
+          <button type="button" data-bg="checker" class="on" title="Transparency grid"><i class="bg-ico checker"></i></button>
+          <button type="button" data-bg="light" title="White background"><i class="bg-ico light"></i></button>
+          <button type="button" data-bg="dark" title="Dark background"><i class="bg-ico dark"></i></button>
+        </div>
+        <div class="zoom">
+          <button type="button" class="icon-btn" id="zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
+          <button type="button" class="zoom-label" id="zoom-label" title="Fit to screen">100%</button>
+          <button type="button" class="icon-btn" id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+        </div>
+      </div>
+
+      <div class="viewport bg-checker" id="viewport">
+        <div class="dropzone" id="dropzone">
+          <div class="drop-inner">
+            <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="8" y="12" width="48" height="40" rx="6"/><circle cx="24" cy="26" r="5"/><path d="m10 46 14-12 10 8 8-6 12 10"/></svg>
+            <h1>Turn any image into a clean SVG</h1>
+            <p>Drop an image here, paste it with <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>V</kbd>, or</p>
+            <div class="drop-actions">
+              <label class="btn primary" for="file-input">Choose image</label>
+              <button type="button" class="btn ghost" id="btn-sample-2">Try a sample</button>
+            </div>
+            <p class="small muted">PNG · JPG · WebP · GIF · BMP — processed locally, nothing is uploaded.</p>
+          </div>
+        </div>
+        <div class="canvas-wrap" id="canvas-wrap" hidden>
+          <div class="svg-host" id="svg-host"></div>
+          <img id="orig-img" class="orig" alt="Original image" draggable="false">
+          <div class="split-handle" id="split-handle"><span></span></div>
+        </div>
+        <div class="busy" id="busy" hidden>
+          <div class="bar"><span id="busy-bar"></span></div>
+          <em id="busy-label">Working…</em>
+        </div>
+        <div class="drag-overlay" id="drag-overlay">Drop image to vectorize</div>
+      </div>
+
+      <div class="statusbar" id="statusbar">Open an image to get started.</div>
+    </section>
+
+    <!-- ============================== COLORS ============================== -->
+    <aside class="panel colors" aria-label="Color editor">
+      <div class="panel-scroll">
+        <section class="group">
+          <div class="group-head">
+            <h2>Colors <span class="count" id="color-count"></span></h2>
+            <div class="mini-actions">
+              <button type="button" class="link-btn" id="btn-remove-bg" disabled title="Make the background color transparent">Remove background</button>
+              <button type="button" class="link-btn" id="btn-restore" disabled title="Undo all color edits">Reset</button>
+            </div>
+          </div>
+          <p class="hint">Click a swatch to change a color. <b>✕</b> removes it (transparent), <b>Merge</b> folds it into another color. Click a shape in the preview to find its color.</p>
+          <div id="palette-list" class="palette-list">
+            <p class="empty">Colors from your image will appear here.</p>
+          </div>
+        </section>
+
+        <details class="group" open>
+          <summary>Recolor all</summary>
+          <div class="field">
+            <div class="field-head"><label for="adj-hue">Hue shift</label><output data-adj-for="hue"></output></div>
+            <input type="range" id="adj-hue" data-adj="hue" min="-180" max="180" step="1" value="0">
+          </div>
+          <div class="field">
+            <div class="field-head"><label for="adj-sat">Saturation</label><output data-adj-for="sat"></output></div>
+            <input type="range" id="adj-sat" data-adj="sat" min="-100" max="100" step="1" value="0">
+          </div>
+          <div class="field">
+            <div class="field-head"><label for="adj-light">Lightness</label><output data-adj-for="light"></output></div>
+            <input type="range" id="adj-light" data-adj="light" min="-100" max="100" step="1" value="0">
+          </div>
+          <div class="btn-row">
+            <button type="button" class="chip-toggle" id="adj-gray" aria-pressed="false">Grayscale</button>
+            <button type="button" class="chip-toggle" id="adj-invert" aria-pressed="false">Invert</button>
+            <button type="button" class="chip-toggle" id="adj-mono" title="Make every color one solid color">Single color…</button>
+            <input type="color" id="adj-mono-color" value="#111111" hidden>
+            <button type="button" class="link-btn" id="adj-reset">Reset</button>
+          </div>
+        </details>
+
+        <details class="group">
+          <summary>SVG code</summary>
+          <textarea id="svg-code" class="code" readonly spellcheck="false" placeholder="The generated SVG markup appears here."></textarea>
+        </details>
+      </div>
+    </aside>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/tracer.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
